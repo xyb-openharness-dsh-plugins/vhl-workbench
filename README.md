@@ -1,44 +1,49 @@
-# 小荷宝 VHLPal · Von Hippel-Lindau 综合征工作台
+# 小荷宝 VHLPal · Von Hippel-Lindau（VHL）综合征工作台
 
-服务 Von Hippel-Lindau 综合征患者及家属的本机信息整理与就诊准备工作台，分开保存本人/代记的年度器官筛查结果、影像与生化报告原文、多器官病灶随访记录和医生答复，不输出诊断、风险或处置判断。
+> 罕见病 #83 · Von Hippel-Lindau 综合征（VHL · OMIM #193300 · Issue #66）
+> 本机 SQLite 优先、零临床裁定、私密记录三出口强制隔离（`is_private=1`）。固定出口句：**这一句需要问你的医生**。
 
-这是接入骨架，尚未实现真实业务。初始化后先将 [项目设计提示词](docs/DESIGN-PROMPT.md) 交给当前Agent；它应展示实际路径并以已有用户/场景/流程素材对齐设计者、研究与取舍原则。癌种项目另有 [完整专用提示词](prompts/NEW-CANCER-WORKBENCH.md)。需求见 [BRIEF](docs/BRIEF.md)，规格见 [SPEC](docs/SPEC.md)，任务见 [TASKS](docs/TASKS.md)；先读 [AGENTS](AGENTS.md)。CLI输出交接与首问，实际对话由Agent接续。
+## 1. 疾病定位与双安全红线
 
-## 开发顺序
+- **红线 1：嗜铬细胞瘤——术前/麻醉前/有创操作/碘造影前必须先查 MN·NMN，且 α 阻滞优先、禁 β 阻滞先行**：VHL 患者可能存在隐匿嗜铬细胞瘤/副神经节瘤，未排查而直接手术、麻醉、分娩或有创操作可诱发高血压危象与致死性心律失常；确诊后围手术准备须 α 受体阻滞剂优先，严禁 β 阻滞剂先行或单用。工作台只登记检验日期与医嘱原话，不生成用药建议；MN/NMN 参考区间以检测实验室报告为准。
+- **红线 2：肾肿瘤 3 cm 规则核对 + 贝组替凡致畸与贫血/低氧监测 + 中枢神经急症**：
+  - VHL 相关透明细胞肾癌（ccRCC）以主动监测为主，单发最大实性肿瘤径达约 30 mm（3 cm）才由泌尿外科/肾脏外科 MDT 讨论保留肾单位手术或消融（囊性成分不计入实性径，工作台不判断手术指征）；
+  - 贝组替凡（Belzutifan / Welireg）具胚胎-胎儿毒性黑框警告，孕前孕期绝对禁忌，用药前须孕检阴性、全程双重避孕（激素类避孕药可能失效，须加用屏障法）及末次给药后至少 1 周避孕（以说明书当版为准），并持续监测血红蛋白（Hb）与血氧饱和度（SpO₂）；
+  - 头痛、呕吐、步态不稳、视物改变、新发肢体无力/麻木、大小便障碍或颈背痛须**立即急诊就医并行 MRI/CT**。
 
-先共创SPEC和候选数据关系，再交付HTML交互工作台；由用户确认对应版本/模块后，复核SCHEMA/API并实现生产功能。确认记录见docs/PROTOTYPE-REVIEW.md；模型不依赖前端Tab/流程。模板骨架不是业务已确认。
+## 2. 核心设计纪律（零自动临床裁定）
 
-## 当前能力
+- **17 张规范表零判读列**：`schema/0001_initial.sql` 与 `schema/schema.sql` 逐字节一致，严禁 `diagnosis` / `risk_level` / `eligible` / `suitability` / `match_score` / `is_conclusion` / `severity` / `surgery_indicated` 等判读列。
+- **9 项核心指标 + 4 条治疗泳道**：7 项连续曲线（`max_renal_tumor_mm`、`cns_hb_max_mm`、`plasma_mn`、`plasma_nmn`、`hb`、`egfr`、`sbp`）+ 2 项离散散点（`retina_tx_count`、`neuro_alert_count`，`chartMode: 'dots'`）；一图秀顶部 4 条泳道开关不改下方曲线 `path[d]`。
+- **多器官年度筛查与家族三态矩阵**：按视网膜、脑脊髓 MRI、嗜铬细胞瘤 MN/NMN、肾与胰腺影像、听力逐项回显本年度是否已登记；亲属仅记录受控三态（`已评估` / `未评估` / `不清楚`），不计算遗传概率。
+- **临床试验粗筛硬排除**：健康志愿者与预防性疫苗试验一律返回 `{ pct: 0, tier: '硬性条件不满足' }`；所有登记状态标注「登记状态，未核实 · 不是入组资格」。
 
-- 一个 DSH 工作台注册、认证的健康接口、版本展示与标准/大字切换。
-- 已明确选择布局：business-first。business-first 使用 customFrame；模板不创建会话或复制聊天。需要 AI 协助时按官方合同接入原生 conversation 和会话管理。
-- 无业务数据库、无演示患者、无真实密钥；所有业务页按确认 spec 逐项实现。
-
-## 开发与本地验收
-
-需要 Node.js 22+、Git、包管理器和可用 DSH Desktop；采用 SQLite 时另核验 node:sqlite 版本条件。宿主 peers 的范围仅是模板基线，请与目标 Desktop 实际依赖核对。
+## 3. 快速验证
 
 ```bash
-npm install
+npm run build:version && npm run build
 npm run check
-npm run pack:check
-npm pack
+npm test
+npm run verify:m2
 ```
 
-`npm run check` 只保证"能装"（语法 + 装包合同），第一天就该是绿的。`npm run audit` 管"还是不是家族里的一员"：版本三处一致、`lib/layout.js` 面板参数单一来源、检查链完整、文档与密钥卫生，**只看代码与文件，不看文档自述**。新项目刚生成时 audit 必然有 fail，那是待办清单；交付/发布前必须清零，存在 fail 不得发布（`npm run release:check` 一次跑完两者）。
+## 4. 界面实渲截图
 
-跑的时间点：**每次改完**跑 `check`；**G2 原型确认后、写业务代码前**先跑一次 `audit`（这时缺的多是 `lib/layout.js`、`VERSION` 这类结构，越早补越便宜）；**交付/装机前**必须跑 `release:check`；**发布或投稿前**把 `npm run audit --json` 的 `xx/xx 通过 · N 失败 · M 待人工` 抄进 `docs/RELEASE.md` 的「家族一致性」一行。`✗` 是结构缺口（补齐，或在 `docs/DEV-REQUIREMENTS-<日期>.md` 写明偏离理由并由用户确认），`!` 是需人工判断的项（逐条给「已人工确认 / 确实没有」）。
+- [01-dashboard-overview.png](docs/shots/01-dashboard-overview.png)
+- [02-metrics-cards-flip.png](docs/shots/02-metrics-cards-flip.png)
+- [03-timeline-chart.png](docs/shots/03-timeline-chart.png)
+- [04-mobile-390.png](docs/shots/04-mobile-390.png)
 
-`npm install` 可能按 npm 策略解析 peer；勿为消警告重复打包宿主 runtime。客户端本身是单文件；引入 TS/组件库后需添加构建步骤并保留单文件导出。
+## 疾病概要
 
-本地安装入口以当前 Desktop/CLI 帮助为准。安装后按 [docs/06-VALIDATION-AND-RELEASE.md](docs/06-VALIDATION-AND-RELEASE.md) 与官方自测完成真实 UI 验收，并填写 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)。静态检查不代表已加载。
+### 定义
+Von Hippel-Lindau（VHL）综合征（OMIM #193300）是由 3p25.3 抑癌基因 *VHL* 胚系致病变异引起的常染色体显性遗传多系统肿瘤易感综合征，可累及视网膜、小脑/脑干/脊髓血管母细胞瘤、透明细胞肾癌与肾囊肿、嗜铬细胞瘤/副神经节瘤、胰腺神经内分泌瘤/囊肿及内淋巴囊肿瘤等。
 
-Logo 来源与使用限制见 assets/README.md。许可证、作者、仓库/发布策略由本项目维护者确认后填写；模板默认为 private/UNLICENSED。
+### 医学资料规范和指南情况
+主要依据国家卫健委《86 个罕见病病种诊疗指南（2025 年版）》第 83 章 VHL 综合征、NCBI GeneReviews（NBK1463）、VHL Alliance《VHL Surveillance Guidelines》（2020 修订版）、NCCN Kidney Cancer 指南（VHL 部分）及 FDA Belzutifan（Welireg）说明书与 LITESPARK-004 研究。
 
-感谢小x宝社区、DataElement 社区，以及 sam / hhx / 繁华的 ❤️ 贡献。
+### 目前治疗全景概要
+按受累器官与病情轻重排列手段类别：多器官年度无辐射优先（MRI/超声）主动监测、视网膜激光/冷冻/抗 VEGF、肾实性肿瘤达约 3 cm 后的保留肾单位手术或消融、贝组替凡（HIF-2α 抑制剂）靶向治疗、嗜铬细胞瘤 α 阻滞准备与手术切除、症状性中枢神经血管母细胞瘤神经外科切除；具体方案需问主诊医生。
 
-初始化来源记录见 `.dsh-wb-starter.json`。更新社区脚手架不会覆盖本项目；需要升级时先用相同确认配置在临时目录生成，再审阅差异。CLI 用法见 [docs/CLI-GIT.md](docs/CLI-GIT.md)。
-
-## HTML先行与数据演进
-
-业务开发前先交付HTML交互工作台原型、实际预览并由用户确认版本/hash和范围。数据设计先区分领域事实、流程状态和页面读模型，走查前端/流程变化、兼容与迁移；原型对象不直接作为表。见[规范](docs/14-HTML-AND-DATA-CONTRACT.md)。
+### 发展趋势
+2021 年 8 月 FDA 批准首个 HIF-2α 抑制剂贝组替凡（Belzutifan / Welireg）用于 VHL 相关 RCC、中枢神经血管母细胞瘤与 pNET（基于 LITESPARK-004）；2025 年国家卫健委《罕见病诊疗指南》纳入 VHL 综合征规范。

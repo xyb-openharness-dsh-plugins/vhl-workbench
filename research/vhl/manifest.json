@@ -1,0 +1,14 @@
+{
+  "snapshotDate": "2026-11-28",
+  "recordCount": 18,
+  "dbCount": 18,
+  "sourceStatusRows": 1,
+  "files": {
+    "trials-2026.jsonl": {
+      "sha256": "ca4955c742f6867ca7faced3bc12953d985c63aad689626004829626990e32b9"
+    },
+    "vhl_trials_2026.sqlite": {
+      "sha256": "94d8a7f3dc51a62543d73e721d3578933ed32ecff37b26e4eb5f45bc61d133e6"
+    }
+  }
+}

@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-import { createHash } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { dirname, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+/* 哈希必须跨平台同口径：Windows 检出 CRLF 时按原始字节算会假红（见 scripts/lib/portability.mjs） */
+import { sha256Of } from './lib/portability.mjs'
 
-const args=process.argv.slice(2), optional=args.includes('--if-present')
+const args=process.argv.slice(2), optional=args.includes('--if-present'), selfTest=args.includes('--self-test')
 const positional=args.filter((arg)=>!arg.startsWith('-'))
 const target=resolve(positional[0]||'.'), errors=[]
-const sha256=(bytes)=>createHash('sha256').update(bytes).digest('hex')
 const fields=[
  ['recordId','record_id',false],['mergedSources','merged_sources',true],['sourceId','source_id',false],
  ['title','title',false],['studyType','study_type',false],['sponsor','sponsors',true],
@@ -55,7 +55,7 @@ async function checkSnapshot(dir) {
   try{
    const bytes=await readFile(join(dir,name));bytesByName.set(name,bytes)
    const expected=manifest.files[name]?.sha256
-   if(typeof expected!=='string'||sha256(bytes)!==expected)errors.push(`${dir}: SHA-256 mismatch for ${name}`)
+   if(typeof expected!=='string'||sha256Of(bytes,name)!==expected)errors.push(`${dir}: SHA-256 mismatch for ${name}`)
   }catch(error){errors.push(`${dir}: cannot read ${name}: ${error.message}`)}
  }
  const jsonlName=files.find((name)=>name.endsWith('.jsonl'))
@@ -113,6 +113,28 @@ async function checkSnapshot(dir) {
   console.log(`CHECK ${dir}: records=${rows.length}/${dbRows.length} sourceStatuses=${statuses.length}`)
  }catch(error){errors.push(`${dir}: SQLite validation failed: ${error.message}`)}
  finally{db.close()}
+}
+
+if (selfTest) {
+ const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
+ const { tmpdir } = await import('node:os')
+ const tmp = mkdtempSync(join(tmpdir(), 'snap-st-'))
+ try {
+  writeFileSync(join(tmp, 'trials-2026.jsonl'), JSON.stringify({ recordId: 'T1', title: 'x' }) + '\n')
+  const db = new DatabaseSync(join(tmp, 't.sqlite'))
+  db.exec('CREATE TABLE trials (record_id TEXT PRIMARY KEY, merged_sources TEXT, source_id TEXT, title TEXT, study_type TEXT, sponsors TEXT, registry_numbers TEXT, dates TEXT, source_url TEXT, retrieved_at TEXT, status_note TEXT, snapshot_date TEXT); CREATE TABLE source_statuses (query TEXT, source_id TEXT, state TEXT);')
+  db.close()
+  writeFileSync(join(tmp, 'manifest.json'), JSON.stringify({
+   recordCount: 5, dbCount: 5, sourceStatusRows: 2,
+   files: { 'trials-2026.jsonl': { sha256: 'deadbeef' }, 't.sqlite': { sha256: 'deadbeef' } }
+  }))
+  await checkSnapshot(tmp)
+  if (errors.length < 3) { console.error('FAIL self-test: broken snapshot did not trigger errors'); process.exit(1) }
+  console.log(JSON.stringify({ selfTest: 'PASS', badFails: errors.length, samples: errors.slice(0, 3) }, null, 2))
+  process.exit(0)
+ } finally {
+  rmSync(tmp, { recursive: true, force: true })
+ }
 }
 
 let snapshots=[]

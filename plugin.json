@@ -1,0 +1,11 @@
+{
+  "name": "vhl-workbench",
+  "packageName": "@xyb-community/vhl-workbench",
+  "version": "0.1.0",
+  "displayName": "小荷宝 VHLPal · Von Hippel-Lindau 综合征工作台",
+  "pluginId": "vhl-main",
+  "apiPrefix": "vhl",
+  "entry": "./dsh/index.js",
+  "client": "./lib/client.js",
+  "issue": 66
+}

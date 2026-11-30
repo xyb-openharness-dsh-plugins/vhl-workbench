@@ -43,13 +43,29 @@ function serve() {
   })
 }
 
+/* 浏览器候选按平台分派：只列 macOS 的 .app 路径，等于在 Windows/Linux 上恒找不到。
+   CHROME_PATH 优先级最高（非常规安装位置不必装进 PATH）；Windows 末位用 Edge 兜底，
+   同是 Chromium 内核，puppeteer-core 的 CDP 协议一样能用。 */
+function chromeCandidates() {
+  const cands = []
+  if (process.env.CHROME_PATH) cands.push(process.env.CHROME_PATH)
+  if (process.platform === 'win32') {
+    const roots = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(Boolean)
+    for (const base of roots) cands.push(join(base, 'Google', 'Chrome', 'Application', 'chrome.exe'))
+    if (process.env['ProgramFiles(x86)']) cands.push(join(process.env['ProgramFiles(x86)'], 'Microsoft', 'Edge', 'Application', 'msedge.exe'))
+  } else if (process.platform === 'darwin') {
+    cands.push(
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      '/Applications/Chromium.app/Contents/MacOS/Chromium'
+    )
+  } else {
+    cands.push('/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser')
+  }
+  return [...new Set(cands)]
+}
+
 function findChrome() {
-  const cands = [
-    process.env.CHROME_PATH,
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/Applications/Chromium.app/Contents/MacOS/Chromium'
-  ].filter(Boolean)
-  return cands.find(p => existsSync(p)) || null
+  return chromeCandidates().find(p => existsSync(p)) || null
 }
 
 const results = []
@@ -60,13 +76,18 @@ const check = (id, name, ok, detail = '') => {
 
 async function main() {
   const chrome = findChrome()
-  if (!chrome) { console.log('找不到 Chrome：设置 CHROME_PATH 后重试。跳过等于没有这条闸门。'); process.exit(2) }
+  if (!chrome) {
+    console.error('未找到 Chrome（可用 CHROME_PATH 指定）。已探测：')
+    for (const p of chromeCandidates()) console.error(`  - ${p}`)
+    process.exit(2)
+  }
   let puppeteer
   try {
-    const require = createRequire('/Users/qinxiaoqiang/.workbuddy/binaries/node/workspace/')
+    const require = createRequire(import.meta.url)
     puppeteer = require('puppeteer-core')
-  } catch {
-    console.log('缺少 puppeteer-core（家族 workspace 未装，或本机路径不同）。跳过等于没有这条闸门。')
+  } catch (error) {
+    console.error(`缺少 puppeteer-core（按本仓 node_modules 解析失败）：${error?.message || error}`)
+    console.error('  先 npm i -D puppeteer-core；缺依赖就跑不了这条闸门，不能当通过。')
     process.exit(2)
   }
 
@@ -95,9 +116,11 @@ async function main() {
     // 打开第一层。用程序化 click：puppeteer 的 page.click 会先 scrollIntoViewIfNeeded，
     // 那会把主页滚回顶部，A5 就永远测不出真问题（2026-10-25 实测踩到）。
     const clickSel = sel => page.evaluate(s => document.querySelector(s)?.click(), sel)
-    await clickSel('[data-open="pathology"]')
+    /* 2026-11-21 GT 回收：无「病理」报告的仓（如出血病）入口是 data-open="report"；
+       点击入口兼容两种，self-test 夹具仍用 pathology（只验证探针会报红）。 */
+    await page.evaluate(() => (document.querySelector('[data-open="report"]') || document.querySelector('[data-open="pathology"]'))?.click())
     await page.waitForSelector('.pv-overlay:not([hidden])', { timeout: 3000 })
-    await page.waitForFunction(() => document.querySelector('.pv-title')?.textContent?.includes('病理报告'), { timeout: 3000 }).catch(() => {})
+    await page.waitForFunction(() => document.querySelector('.pv-title')?.textContent?.includes('报告'), { timeout: 3000 }).catch(() => {})
 
     // A1 宿主不滚，滚的是 .pv-body
     // 2026-10-25 改严两次，记下来免得以后再踩：
@@ -157,7 +180,7 @@ async function main() {
       open: !document.querySelector('.pv-overlay')?.hidden,
       title: document.querySelector('.pv-title')?.textContent?.trim()
     }))
-    check('A2', 'Esc 只退一层（三层 → 二层，浮层仍开）', afterEsc.open && afterEsc.title === '病理报告', JSON.stringify(afterEsc))
+    check('A2', 'Esc 只退一层（三层 → 二层，浮层仍开）', afterEsc.open && (afterEsc.title === '病理报告' || afterEsc.title === '报告详情'), JSON.stringify(afterEsc))
 
     // A3 浏览器返回键等价 back()
     await page.goBack()

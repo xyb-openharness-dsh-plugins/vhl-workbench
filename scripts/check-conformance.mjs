@@ -138,7 +138,7 @@ async function main() {
       const owns = /ownsSession\s*\(/.test(client)
       const current = /currentSession\s*\(/.test(client)
       if (owns && current) ok('panel/会话归属', '用 currentSession + ownsSession 判断会话归属')
-      else warn('panel/会话归属', '未见 currentSession/ownsSession：若用 conversation prop 判「已有会话」会永远为真，ensureSession 不触发', `${current ? '' : 'currentSession 缺 '}${owns ? '' : 'ownsSession 缺'}`)
+      else warn('panel/会话归属', '未见 currentSession/ownsSession：若用 conversation prop 判「已有会话」会永远为真，创建入口不触发', `${current ? '' : 'currentSession 缺 '}${owns ? '' : 'ownsSession 缺'}`)
 
       // 判断「始终挂载」：会话节点被渲染出来，且用 display 控显隐
       const rendersConversation = /\bconversation\b/.test(client)
@@ -221,6 +221,12 @@ async function main() {
         : '既没有 public/index.html，外壳也没有 iframe UI_ENTRY：装了只看到骨架')
     } else {
       ok('ui/随包界面', 'public/index.html 随包发出', uiEntry)
+    }
+
+    if (uiEntry && hasPublic) {
+      const hasUiRoute = /path\s*:\s*(?:'\/'\s*\+\s*API_PREFIX|"\/"\s*\+\s*API_PREFIX|`\/\$\{API_PREFIX\}`|UI_PREFIX|UI_ENTRY|['"`]\/(?!api\/)[a-z0-9-]+['"`])/.test(shellDsh)
+      if (hasUiRoute) ok('ui/服务端路由', 'dsh/index.js 已注册 UI 静态前缀路由', uiEntry)
+      else fail('ui/服务端路由', "dsh/index.js 只注册了 API 路由而漏注册 UI 静态前缀路由（如 '/' + API_PREFIX），装机后 iframe 会 404 白屏")
     }
 
     /* 外壳自绘业务卡片＝家族口径禁止的第二种界面（装配层应该只做入口 + iframe） */
